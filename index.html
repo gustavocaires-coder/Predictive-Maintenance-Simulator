@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Predictive Maintenance Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #080a0c;
+  --bg2:     #0d1117;
+  --bg3:     #131920;
+  --bg4:     #1a2230;
+  --border:  #1e2d3d;
+  --border2: #2a3f55;
+  --green:   #00ff88;
+  --green2:  #00cc6a;
+  --green3:  #00552c;
+  --amber:   #ffb020;
+  --amber2:  #ff8c00;
+  --red:     #ff3d5a;
+  --red2:    #cc1a33;
+  --cyan:    #00d4ff;
+  --text:    #c8d8e8;
+  --text2:   #607080;
+  --text3:   #304050;
+  --mono:    'Share Tech Mono', monospace;
+  --sans:    'Barlow', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  font-size: 14px;
+}
+
+/* scanline texture overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.03) 2px,
+    rgba(0,0,0,0.03) 4px
+  );
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* ─── Header ─────────────────────────────────────── */
+header {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.logo-mark {
+  width: 36px; height: 36px;
+  border: 1.5px solid var(--green);
+  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+.logo-mark::after {
+  content: '';
+  position: absolute;
+  width: 60%; height: 1.5px;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: scan 2s ease-in-out infinite;
+}
+@keyframes scan {
+  0%,100% { top: 20%; }
+  50% { top: 75%; }
+}
+.logo-text { font-family: var(--mono); font-size: 13px; color: var(--text); letter-spacing: 0.04em; }
+.logo-sub  { font-family: var(--mono); font-size: 9px; color: var(--text3); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 2px; }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.status-dot {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 11px;
+}
+.dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+.dot.warn { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.dot.crit { background: var(--red); box-shadow: 0 0 6px var(--red); animation: blink 0.5s step-end infinite; }
+@keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.5} }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+#clock { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+
+/* ─── Layout ──────────────────────────────────────── */
+.main {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  min-height: calc(100vh - 54px);
+}
+
+/* ─── Sidebar ─────────────────────────────────────── */
+.sidebar {
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  padding: 20px 0;
+  overflow-y: auto;
+}
+.sidebar-section { margin-bottom: 4px; }
+.sidebar-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text3);
+  padding: 0 18px;
+  margin-bottom: 6px;
+  margin-top: 16px;
+}
+.machine-item {
+  padding: 10px 18px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.machine-item:hover { background: var(--bg3); }
+.machine-item.active {
+  background: rgba(0,255,136,0.05);
+  border-left-color: var(--green);
+}
+.machine-name { font-size: 13px; font-weight: 500; }
+.machine-status {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text2);
+  margin-top: 2px;
+}
+.machine-indicator {
+  width: 8px; height: 8px; border-radius: 50%;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.ind-ok   { background: var(--green); box-shadow: 0 0 5px var(--green); }
+.ind-warn { background: var(--amber); box-shadow: 0 0 5px var(--amber); animation: pulse-dot 1s ease-in-out infinite; }
+.ind-crit { background: var(--red);   box-shadow: 0 0 5px var(--red);   animation: blink 0.5s step-end infinite; }
+
+/* Sidebar controls */
+.ctrl-block { padding: 14px 18px; border-top: 1px solid var(--border); margin-top: 12px; }
+.ctrl-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 8px;
+}
+.ctrl-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ctrl-row label { font-size: 12px; color: var(--text2); flex: 1; }
+.ctrl-row span { font-family: var(--mono); font-size: 11px; color: var(--green); min-width: 40px; text-align: right; }
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 3px;
+  background: var(--bg4);
+  border-radius: 2px;
+  outline: none;
+  margin: 4px 0;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  cursor: pointer;
+}
+.btn-sim {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 9px;
+  border-radius: 4px;
+  border: 1px solid var(--green3);
+  background: rgba(0,255,136,0.06);
+  color: var(--green);
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-bottom: 8px;
+}
+.btn-sim:hover { background: rgba(0,255,136,0.14); border-color: var(--green2); }
+.btn-sim.active { background: rgba(0,255,136,0.18); border-color: var(--green); box-shadow: 0 0 12px rgba(0,255,136,0.15); }
+.btn-fault {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 9px;
+  border-radius: 4px;
+  border: 1px solid rgba(255,176,32,0.3);
+  background: rgba(255,176,32,0.06);
+  color: var(--amber);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-fault:hover { background: rgba(255,176,32,0.14); }
+
+/* ─── Content ─────────────────────────────────────── */
+.content { padding: 24px; overflow-y: auto; }
+
+/* KPI bar */
+.kpi-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.kpi {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+}
+.kpi::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--green);
+  opacity: 0.6;
+}
+.kpi.warn::before { background: var(--amber); }
+.kpi.crit::before { background: var(--red); animation: blink 0.8s step-end infinite; }
+.kpi-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 6px;
+}
+.kpi-value {
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  line-height: 1;
+  color: var(--green);
+}
+.kpi.warn .kpi-value { color: var(--amber); }
+.kpi.crit .kpi-value { color: var(--red); }
+.kpi-unit { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+/* Charts */
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+.chart-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.chart-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+}
+.chart-title {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text2);
+}
+.chart-badge {
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.badge-ok   { background: rgba(0,255,136,0.12); color: var(--green); }
+.badge-warn { background: rgba(255,176,32,0.12); color: var(--amber); }
+.badge-crit { background: rgba(255,61,90,0.12);  color: var(--red); }
+.chart-body { padding: 12px 16px 14px; }
+canvas { display: block; }
+
+/* Waveform canvas */
+.waveform-wrap {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.waveform-wrap .chart-header { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+#waveform { display: block; width: 100%; height: 120px; }
+
+/* Alerts */
+.alerts-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.alert-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.alert-list { max-height: 200px; overflow-y: auto; }
+.alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  animation: slideIn 0.3s ease;
+}
+@keyframes slideIn { from { opacity:0; transform: translateX(-8px); } to { opacity:1; transform: translateX(0); } }
+.alert-item:last-child { border-bottom: none; }
+.alert-icon { font-family: var(--mono); font-size: 10px; padding: 2px 5px; border-radius: 2px; flex-shrink: 0; margin-top: 1px; }
+.ai-ok   { background: rgba(0,255,136,0.1); color: var(--green); }
+.ai-warn { background: rgba(255,176,32,0.1); color: var(--amber); }
+.ai-crit { background: rgba(255,61,90,0.1);  color: var(--red); }
+.alert-msg { color: var(--text2); line-height: 1.4; }
+.alert-time { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-left: auto; flex-shrink: 0; }
+
+/* Downtime calculator */
+.calc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.calc-field label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 5px;
+}
+.calc-field input {
+  width: 100%;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 7px 10px;
+  outline: none;
+  transition: border 0.15s;
+}
+.calc-field input:focus { border-color: var(--green); }
+.calc-result {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.result-item { text-align: center; }
+.result-label { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text3); margin-bottom: 4px; }
+.result-val { font-family: var(--mono); font-size: 20px; font-weight: 600; }
+.rv-red  { color: var(--red); }
+.rv-green{ color: var(--green); }
+.rv-cyan { color: var(--cyan); }
+
+/* Severity gauge */
+.gauge-wrap { padding: 16px; display: flex; flex-direction: column; align-items: center; }
+.gauge-bar-wrap { width: 100%; height: 20px; background: var(--bg3); border-radius: 3px; overflow: hidden; margin: 8px 0; border: 1px solid var(--border); }
+.gauge-bar { height: 100%; border-radius: 3px; transition: width 0.5s ease, background 0.5s; }
+.gauge-labels { display: flex; justify-content: space-between; width: 100%; font-family: var(--mono); font-size: 10px; color: var(--text3); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark"></div>
+    <div>
+      <div class="logo-text">Predictive Maintenance Simulator</div>
+      <div class="logo-sub">Industrial AI · Condition Monitoring</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot"><div class="dot" id="hdr-dot"></div><span id="hdr-status" style="font-family:var(--mono);font-size:11px;color:var(--text2)">NOMINAL</span></div>
+    <span id="clock" style="font-family:var(--mono);font-size:11px;color:var(--text3)"></span>
+  </div>
+</header>
+
+<div class="main">
+
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div class="sidebar-label">Monitored Assets</div>
+  <div class="machine-item active" onclick="selectMachine(0, this)">
+    <div>
+      <div class="machine-name">Pump Unit #1</div>
+      <div class="machine-status" id="ms-0">Monitoring</div>
+    </div>
+    <div class="machine-indicator ind-ok" id="mi-0"></div>
+  </div>
+  <div class="machine-item" onclick="selectMachine(1, this)">
+    <div>
+      <div class="machine-name">Compressor A</div>
+      <div class="machine-status" id="ms-1">Monitoring</div>
+    </div>
+    <div class="machine-indicator ind-ok" id="mi-1"></div>
+  </div>
+  <div class="machine-item" onclick="selectMachine(2, this)">
+    <div>
+      <div class="machine-name">Motor #3 — Belt Drive</div>
+      <div class="machine-status" id="ms-2">Monitoring</div>
+    </div>
+    <div class="machine-indicator ind-ok" id="mi-2"></div>
+  </div>
+  <div class="machine-item" onclick="selectMachine(3, this)">
+    <div>
+      <div class="machine-name">Gearbox — Line 2</div>
+      <div class="machine-status" id="ms-3">Monitoring</div>
+    </div>
+    <div class="machine-indicator ind-ok" id="mi-3"></div>
+  </div>
+
+  <div class="ctrl-block">
+    <div class="ctrl-label">Simulation Controls</div>
+    <button class="btn-sim active" id="btn-run" onclick="toggleRun()">⬛ Running — Click to Pause</button>
+    <button class="btn-fault" onclick="injectFault()">⚡ Inject Fault Scenario</button>
+  </div>
+
+  <div class="ctrl-block" style="border-top:1px solid var(--border);margin-top:0;">
+    <div class="ctrl-label">Machine Parameters</div>
+    <div class="ctrl-row">
+      <label>Speed (RPM)</label>
+      <span id="lbl-rpm">1480</span>
+    </div>
+    <input type="range" min="500" max="3000" value="1480" id="sl-rpm" oninput="document.getElementById('lbl-rpm').textContent=this.value; updateParams()">
+    <div class="ctrl-row">
+      <label>Load (%)</label>
+      <span id="lbl-load">72</span>
+    </div>
+    <input type="range" min="10" max="100" value="72" id="sl-load" oninput="document.getElementById('lbl-load').textContent=this.value; updateParams()">
+    <div class="ctrl-row">
+      <label>Alert threshold</label>
+      <span id="lbl-thr">6.0</span>
+    </div>
+    <input type="range" min="2" max="15" step="0.5" value="6" id="sl-thr" oninput="document.getElementById('lbl-thr').textContent=parseFloat(this.value).toFixed(1); updateParams()">
+  </div>
+</nav>
+
+<!-- CONTENT -->
+<div class="content">
+
+  <!-- KPI bar -->
+  <div class="kpi-bar">
+    <div class="kpi" id="kpi-vib">
+      <div class="kpi-label">Vibration RMS</div>
+      <div class="kpi-value" id="kv-vib">0.00</div>
+      <div class="kpi-unit">mm/s</div>
+    </div>
+    <div class="kpi" id="kpi-temp">
+      <div class="kpi-label">Bearing Temp</div>
+      <div class="kpi-value" id="kv-temp">--</div>
+      <div class="kpi-unit">°C</div>
+    </div>
+    <div class="kpi" id="kpi-health">
+      <div class="kpi-label">Health Score</div>
+      <div class="kpi-value" id="kv-health">--</div>
+      <div class="kpi-unit">/ 100</div>
+    </div>
+    <div class="kpi" id="kpi-ttf">
+      <div class="kpi-label">Est. Time to Failure</div>
+      <div class="kpi-value" id="kv-ttf">--</div>
+      <div class="kpi-unit">days remaining</div>
+    </div>
+  </div>
+
+  <!-- Waveform -->
+  <div class="waveform-wrap">
+    <div class="chart-header">
+      <div class="chart-title">▶ Live Vibration Waveform — Time Domain</div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text3)">Fs: 1 kHz · Window: 2s</span>
+        <span class="chart-badge badge-ok" id="wave-badge">NOMINAL</span>
+      </div>
+    </div>
+    <canvas id="waveform" height="120"></canvas>
+  </div>
+
+  <!-- Charts row -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Vibration Trend (last 60s)</div>
+        <span class="chart-badge badge-ok" id="trend-badge">OK</span>
+      </div>
+      <div class="chart-body">
+        <canvas id="trendChart" height="140"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Frequency Spectrum (FFT)</div>
+        <span class="chart-badge" id="fft-badge" style="background:rgba(0,212,255,0.1);color:var(--cyan)">SPECTRAL</span>
+      </div>
+      <div class="chart-body">
+        <canvas id="fftChart" height="140"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Severity gauge -->
+  <div class="chart-card" style="margin-bottom:16px;">
+    <div class="chart-header"><div class="chart-title">Anomaly Severity Index</div></div>
+    <div class="gauge-wrap">
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <span style="font-family:var(--mono);font-size:11px;color:var(--text2)">Severity: <span id="sev-val" style="color:var(--green)">0.0</span></span>
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text3)">Threshold: <span id="sev-thr">6.0</span> mm/s</span>
+      </div>
+      <div class="gauge-bar-wrap">
+        <div class="gauge-bar" id="gauge-bar" style="width:0%;background:var(--green)"></div>
+      </div>
+      <div class="gauge-labels">
+        <span>0 — Normal</span>
+        <span>Caution</span>
+        <span>Warning</span>
+        <span>Critical →</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts + Downtime calc -->
+  <div class="alerts-section">
+    <div class="alert-card">
+      <div class="chart-header"><div class="chart-title">AI Alert Log</div><span style="font-family:var(--mono);font-size:10px;color:var(--text3)" id="alert-count">0 events</span></div>
+      <div class="alert-list" id="alert-list">
+        <div class="alert-item">
+          <span class="alert-icon ai-ok">INFO</span>
+          <span class="alert-msg">System initialized. Monitoring active.</span>
+          <span class="alert-time" id="init-time"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert-card">
+      <div class="chart-header"><div class="chart-title">Downtime Cost Calculator</div></div>
+      <div class="calc-grid">
+        <div class="calc-field">
+          <label>Production rate (units/h)</label>
+          <input type="number" id="ci-rate" value="240" oninput="calcCost()">
+        </div>
+        <div class="calc-field">
+          <label>Unit value (USD)</label>
+          <input type="number" id="ci-val" value="85" oninput="calcCost()">
+        </div>
+        <div class="calc-field">
+          <label>Repair cost — breakdown (USD)</label>
+          <input type="number" id="ci-repair" value="12000" oninput="calcCost()">
+        </div>
+        <div class="calc-field">
+          <label>Preventive maint. cost (USD)</label>
+          <input type="number" id="ci-prev" value="1800" oninput="calcCost()">
+        </div>
+      </div>
+      <div class="calc-result">
+        <div class="result-item">
+          <div class="result-label">Breakdown cost/h</div>
+          <div class="result-val rv-red" id="cr-break">$32,400</div>
+        </div>
+        <div class="result-item">
+          <div class="result-label">Preventive cost</div>
+          <div class="result-val rv-green" id="cr-prev">$1,800</div>
+        </div>
+        <div class="result-item">
+          <div class="result-label">Savings potential</div>
+          <div class="result-val rv-cyan" id="cr-save">$30,600</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /content -->
+</div><!-- /main -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+// ─── State ─────────────────────────────────────────────────────
+const MACHINES = [
+  { name: 'Pump Unit #1',      baseVib: 1.8, baseTemp: 52 },
+  { name: 'Compressor A',      baseVib: 2.4, baseTemp: 61 },
+  { name: 'Motor #3 — Belt',   baseVib: 1.5, baseTemp: 48 },
+  { name: 'Gearbox — Line 2',  baseVib: 3.1, baseTemp: 67 },
+];
+let currentMachine = 0;
+let running = true;
+let faultActive = false;
+let faultTimer = 0;
+let faultTarget = 0;
+let alertCount = 0;
+let lastAlertLevel = 'ok';
+
+const trendData = Array(60).fill(0);
+const trendLabels = Array.from({length:60}, (_,i) => (60-i)+'s');
+
+// params from sliders
+let rpm = 1480, load = 72, threshold = 6.0;
+
+// waveform buffer
+const WAVE_LEN = 300;
+let waveBuffer = Array(WAVE_LEN).fill(0);
+let wavePhase = 0;
+
+// ─── Clock ──────────────────────────────────────────────────────
+function tick() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleDateString('en-US',{month:'short',day:'numeric'}) + '  ' +
+    now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+tick(); setInterval(tick, 1000);
+document.getElementById('init-time').textContent = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+
+// ─── Machine select ─────────────────────────────────────────────
+function selectMachine(idx, el) {
+  currentMachine = idx;
+  document.querySelectorAll('.machine-item').forEach(m => m.classList.remove('active'));
+  el.classList.add('active');
+  faultActive = false; faultTimer = 0;
+}
+
+// ─── Controls ───────────────────────────────────────────────────
+function toggleRun() {
+  running = !running;
+  const btn = document.getElementById('btn-run');
+  btn.textContent = running ? '⬛ Running — Click to Pause' : '▶ Paused — Click to Run';
+  btn.classList.toggle('active', running);
+}
+function updateParams() {
+  rpm = parseInt(document.getElementById('sl-rpm').value);
+  load = parseInt(document.getElementById('sl-load').value);
+  threshold = parseFloat(document.getElementById('sl-thr').value);
+  document.getElementById('sev-thr').textContent = threshold.toFixed(1);
+}
+
+function injectFault() {
+  faultActive = true;
+  faultTimer = 0;
+  faultTarget = threshold * (1.8 + Math.random() * 1.2);
+  addAlert('crit', 'FAULT INJECTED — Bearing defect pattern detected. RMS spike in progress.');
+}
+
+// ─── Signal generation ──────────────────────────────────────────
+function generateVib(t) {
+  const m = MACHINES[currentMachine];
+  const base = m.baseVib * (0.8 + load/100 * 0.4);
+  const noise = (Math.random() - 0.5) * 0.6;
+  const rpm_factor = 0.5 + rpm/3000;
+  let vib = base * rpm_factor + noise;
+  if (faultActive) {
+    faultTimer += 0.05;
+    const spike = faultTarget * Math.min(1, faultTimer / 3) * (1 + 0.3*Math.sin(t*8));
+    vib = Math.max(vib, vib * 0.3 + spike * 0.7);
+  }
+  return Math.max(0.1, vib);
+}
+
+function generateTemp(vib) {
+  const m = MACHINES[currentMachine];
+  return m.baseTemp + (vib - m.baseVib) * 2.5 + (load - 50) * 0.08 + (Math.random()-0.5)*0.5;
+}
+
+function generateWaveSample(vib) {
+  wavePhase += (rpm / 60) * 0.05;
+  const base = Math.sin(wavePhase * 2 * Math.PI) * vib * 0.7;
+  const harm2 = Math.sin(wavePhase * 4 * Math.PI) * vib * 0.2;
+  const noise = (Math.random()-0.5) * vib * 0.3;
+  let sample = base + harm2 + noise;
+  if (faultActive) {
+    const impulse = Math.random() < 0.04 ? (Math.random()-0.5) * vib * 4 : 0;
+    sample += impulse;
+  }
+  return sample;
+}
+
+function computeHealth(vib) {
+  const thr = threshold;
+  if (vib < thr * 0.5)  return Math.round(95 - vib/thr * 10);
+  if (vib < thr * 0.75) return Math.round(80 - (vib/thr-0.5)*40);
+  if (vib < thr)        return Math.round(55 - (vib/thr-0.75)*60);
+  return Math.max(5, Math.round(40 - (vib/thr-1)*60));
+}
+
+function computeTTF(vib, health) {
+  if (vib < threshold * 0.5) return '>90';
+  if (vib < threshold * 0.75) return Math.round(60 - (vib/threshold)*20);
+  if (vib < threshold) return Math.round(30 - (vib/threshold)*15);
+  return Math.max(1, Math.round(10 - (vib/threshold)*5));
+}
+
+// ─── Alert log ──────────────────────────────────────────────────
+function addAlert(level, msg) {
+  const list = document.getElementById('alert-list');
+  const item = document.createElement('div');
+  item.className = 'alert-item';
+  const time = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const icons = { ok:'INFO', warn:'WARN', crit:'CRIT' };
+  const cls   = { ok:'ai-ok', warn:'ai-warn', crit:'ai-crit' };
+  item.innerHTML = `<span class="alert-icon ${cls[level]}">${icons[level]}</span><span class="alert-msg">${msg}</span><span class="alert-time">${time}</span>`;
+  list.insertBefore(item, list.firstChild);
+  if (list.children.length > 20) list.removeChild(list.lastChild);
+  alertCount++;
+  document.getElementById('alert-count').textContent = alertCount + ' events';
+}
+
+// ─── Charts ─────────────────────────────────────────────────────
+Chart.defaults.color = '#304050';
+Chart.defaults.font.family = "'Share Tech Mono', monospace";
+Chart.defaults.font.size = 10;
+
+const trendCtx = document.getElementById('trendChart').getContext('2d');
+const trendChart = new Chart(trendCtx, {
+  type: 'line',
+  data: {
+    labels: trendLabels,
+    datasets: [{
+      label: 'Vibration RMS',
+      data: [...trendData],
+      borderColor: '#00ff88',
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: true,
+      backgroundColor: 'rgba(0,255,136,0.05)',
+      tension: 0.3,
+    },{
+      label: 'Threshold',
+      data: Array(60).fill(threshold),
+      borderColor: 'rgba(255,176,32,0.5)',
+      borderWidth: 1,
+      borderDash: [4,4],
+      pointRadius: 0,
+      fill: false,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { display: false },
+      y: {
+        min: 0,
+        grid: { color: 'rgba(30,45,61,0.8)' },
+        ticks: { color: '#304050', maxTicksLimit: 5 },
+      }
+    }
+  }
+});
+
+// FFT chart
+const fftCtx = document.getElementById('fftChart').getContext('2d');
+const fftBins = 32;
+const fftLabels = Array.from({length:fftBins}, (_,i) => Math.round(i * (rpm/60 * 5 / fftBins)));
+const fftChart = new Chart(fftCtx, {
+  type: 'bar',
+  data: {
+    labels: fftLabels,
+    datasets: [{
+      data: Array(fftBins).fill(0),
+      backgroundColor: 'rgba(0,212,255,0.5)',
+      borderColor: 'rgba(0,212,255,0.8)',
+      borderWidth: 0.5,
+      borderRadius: 1,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { display: true, ticks: { color: '#304050', maxTicksLimit: 8 }, grid: { display: false } },
+      y: { min: 0, max: 1, grid: { color: 'rgba(30,45,61,0.8)' }, ticks: { color: '#304050', maxTicksLimit: 5 } }
+    }
+  }
+});
+
+// Waveform canvas
+const waveCanvas = document.getElementById('waveform');
+const waveCtx = waveCanvas.getContext('2d');
+function resizeWave() {
+  waveCanvas.width = waveCanvas.offsetWidth;
+  waveCanvas.height = 120;
+}
+resizeWave();
+window.addEventListener('resize', resizeWave);
+
+function drawWaveform(vib) {
+  const W = waveCanvas.width, H = waveCanvas.height;
+  waveCtx.clearRect(0,0,W,H);
+  waveCtx.fillStyle = '#0d1117';
+  waveCtx.fillRect(0,0,W,H);
+
+  // grid lines
+  waveCtx.strokeStyle = 'rgba(30,45,61,0.8)';
+  waveCtx.lineWidth = 0.5;
+  for (let i=1; i<4; i++) {
+    const y = H*i/4;
+    waveCtx.beginPath(); waveCtx.moveTo(0,y); waveCtx.lineTo(W,y); waveCtx.stroke();
+  }
+
+  // zero line
+  waveCtx.strokeStyle = 'rgba(48,64,80,0.6)';
+  waveCtx.beginPath(); waveCtx.moveTo(0,H/2); waveCtx.lineTo(W,H/2); waveCtx.stroke();
+
+  // waveform
+  const scale = H / (2 * Math.max(threshold, vib) * 1.5);
+  const color = vib > threshold ? '#ff3d5a' : vib > threshold*0.75 ? '#ffb020' : '#00ff88';
+  waveCtx.strokeStyle = color;
+  waveCtx.shadowColor = color;
+  waveCtx.shadowBlur = 4;
+  waveCtx.lineWidth = 1.5;
+  waveCtx.beginPath();
+  for (let i=0; i<WAVE_LEN; i++) {
+    const x = (i/WAVE_LEN)*W;
+    const y = H/2 - waveBuffer[i]*scale;
+    i===0 ? waveCtx.moveTo(x,y) : waveCtx.lineTo(x,y);
+  }
+  waveCtx.stroke();
+  waveCtx.shadowBlur = 0;
+
+  // threshold lines
+  const ty = H/2 - threshold*scale;
+  const by = H/2 + threshold*scale;
+  waveCtx.strokeStyle = 'rgba(255,176,32,0.4)';
+  waveCtx.lineWidth = 0.8;
+  waveCtx.setLineDash([4,4]);
+  waveCtx.beginPath(); waveCtx.moveTo(0,ty); waveCtx.lineTo(W,ty); waveCtx.stroke();
+  waveCtx.beginPath(); waveCtx.moveTo(0,by); waveCtx.lineTo(W,by); waveCtx.stroke();
+  waveCtx.setLineDash([]);
+}
+
+// ─── Main loop ───────────────────────────────────────────────────
+let t = 0;
+let tickCount = 0;
+
+function update() {
+  if (!running) { requestAnimationFrame(update); return; }
+  t += 0.05;
+  tickCount++;
+
+  const vib  = generateVib(t);
+  const temp = generateTemp(vib);
+  const health = computeHealth(vib);
+  const ttf  = computeTTF(vib, health);
+
+  // Waveform
+  const sample = generateWaveSample(vib);
+  waveBuffer.push(sample);
+  if (waveBuffer.length > WAVE_LEN) waveBuffer.shift();
+  drawWaveform(vib);
+
+  // KPIs
+  const vibEl = document.getElementById('kpi-vib');
+  const level = vib > threshold ? 'crit' : vib > threshold*0.75 ? 'warn' : '';
+  vibEl.className = 'kpi ' + level;
+  document.getElementById('kv-vib').textContent = vib.toFixed(2);
+
+  const tempEl = document.getElementById('kpi-temp');
+  tempEl.className = 'kpi' + (temp > 80 ? ' crit' : temp > 70 ? ' warn' : '');
+  document.getElementById('kv-temp').textContent = temp.toFixed(1);
+
+  const hEl = document.getElementById('kpi-health');
+  hEl.className = 'kpi' + (health < 40 ? ' crit' : health < 65 ? ' warn' : '');
+  document.getElementById('kv-health').textContent = health;
+
+  const ttfEl = document.getElementById('kpi-ttf');
+  const ttfNum = typeof ttf === 'number' ? ttf : 99;
+  ttfEl.className = 'kpi' + (ttfNum < 7 ? ' crit' : ttfNum < 20 ? ' warn' : '');
+  document.getElementById('kv-ttf').textContent = ttf;
+
+  // Severity gauge
+  const sevPct = Math.min(100, (vib / (threshold*2)) * 100);
+  const gbar = document.getElementById('gauge-bar');
+  gbar.style.width = sevPct + '%';
+  gbar.style.background = vib > threshold ? '#ff3d5a' : vib > threshold*0.75 ? '#ffb020' : '#00ff88';
+  document.getElementById('sev-val').textContent = vib.toFixed(2);
+  document.getElementById('sev-val').style.color = vib > threshold ? '#ff3d5a' : vib > threshold*0.75 ? '#ffb020' : '#00ff88';
+
+  // Trend chart (every 1s roughly)
+  if (tickCount % 20 === 0) {
+    trendData.push(vib);
+    trendData.shift();
+    trendChart.data.datasets[0].data = [...trendData];
+    trendChart.data.datasets[1].data = Array(60).fill(threshold);
+    const overThreshold = trendData.some(v => v > threshold);
+    const nearThreshold = trendData.some(v => v > threshold*0.75);
+    trendChart.data.datasets[0].borderColor = overThreshold ? '#ff3d5a' : nearThreshold ? '#ffb020' : '#00ff88';
+    trendChart.data.datasets[0].backgroundColor = overThreshold ? 'rgba(255,61,90,0.05)' : nearThreshold ? 'rgba(255,176,32,0.05)' : 'rgba(0,255,136,0.05)';
+    trendChart.update('none');
+
+    const tb = document.getElementById('trend-badge');
+    tb.textContent = overThreshold ? 'ALERT' : nearThreshold ? 'CAUTION' : 'OK';
+    tb.className = 'chart-badge ' + (overThreshold ? 'badge-crit' : nearThreshold ? 'badge-warn' : 'badge-ok');
+  }
+
+  // FFT (every 0.5s)
+  if (tickCount % 10 === 0) {
+    const freqBase = rpm/60;
+    const fftVals = Array(fftBins).fill(0).map((_,i) => {
+      const freq = i * freqBase * 5 / fftBins;
+      let amp = 0;
+      // fundamental and harmonics
+      [1,2,3,4].forEach(h => {
+        const dist = Math.abs(freq - freqBase*h);
+        if (dist < freqBase*0.5) amp += (vib/10) * (1/h) * Math.exp(-dist/(freqBase*0.15));
+      });
+      if (faultActive) {
+        // fault frequency at ~0.42× shaft speed (inner race defect typical)
+        const faultFreq = freqBase * 0.42 * faultTimer;
+        const dist2 = Math.abs(freq - faultFreq);
+        if (dist2 < freqBase*0.3) amp += (vib/8) * Math.exp(-dist2/(freqBase*0.1));
+      }
+      return Math.min(1, amp + Math.random()*0.02);
+    });
+    fftChart.data.datasets[0].data = fftVals;
+    fftChart.update('none');
+  }
+
+  // Alerts
+  const currentLevel = vib > threshold ? 'crit' : vib > threshold*0.75 ? 'warn' : 'ok';
+  if (currentLevel !== lastAlertLevel) {
+    const mName = MACHINES[currentMachine].name;
+    if (currentLevel === 'crit') {
+      addAlert('crit', `${mName}: Vibration ${vib.toFixed(2)} mm/s exceeds threshold. Immediate inspection recommended.`);
+    } else if (currentLevel === 'warn') {
+      addAlert('warn', `${mName}: Vibration ${vib.toFixed(2)} mm/s approaching threshold. Monitor closely.`);
+    } else if (lastAlertLevel !== 'ok') {
+      addAlert('ok', `${mName}: Vibration returned to normal range (${vib.toFixed(2)} mm/s).`);
+    }
+    lastAlertLevel = currentLevel;
+  }
+
+  // Header status
+  const hdrDot = document.getElementById('hdr-dot');
+  const hdrSt  = document.getElementById('hdr-status');
+  if (currentLevel === 'crit') {
+    hdrDot.className = 'dot crit'; hdrSt.textContent = 'CRITICAL ALERT'; hdrSt.style.color = '#ff3d5a';
+  } else if (currentLevel === 'warn') {
+    hdrDot.className = 'dot warn'; hdrSt.textContent = 'WARNING'; hdrSt.style.color = '#ffb020';
+  } else {
+    hdrDot.className = 'dot'; hdrSt.textContent = 'NOMINAL'; hdrSt.style.color = 'var(--text2)';
+  }
+
+  // Sidebar indicators
+  MACHINES.forEach((_,i) => {
+    const ind = document.getElementById('mi-'+i);
+    const ms  = document.getElementById('ms-'+i);
+    if (i === currentMachine) {
+      if (currentLevel === 'crit') { ind.className='machine-indicator ind-crit'; ms.textContent='CRITICAL'; }
+      else if (currentLevel === 'warn') { ind.className='machine-indicator ind-warn'; ms.textContent='WARNING'; }
+      else { ind.className='machine-indicator ind-ok'; ms.textContent='Monitoring'; }
+    }
+  });
+
+  // Wave badge
+  const wb = document.getElementById('wave-badge');
+  wb.textContent = currentLevel === 'crit' ? 'FAULT DETECTED' : currentLevel === 'warn' ? 'CAUTION' : 'NOMINAL';
+  wb.className = 'chart-badge ' + (currentLevel === 'crit' ? 'badge-crit' : currentLevel === 'warn' ? 'badge-warn' : 'badge-ok');
+
+  requestAnimationFrame(update);
+}
+
+// ─── Cost calculator ─────────────────────────────────────────────
+function calcCost() {
+  const rate   = parseFloat(document.getElementById('ci-rate').value) || 0;
+  const val    = parseFloat(document.getElementById('ci-val').value) || 0;
+  const repair = parseFloat(document.getElementById('ci-repair').value) || 0;
+  const prev   = parseFloat(document.getElementById('ci-prev').value) || 0;
+  const breakCost = rate * val + repair;
+  const savings = breakCost - prev;
+  document.getElementById('cr-break').textContent = '$' + Math.round(breakCost).toLocaleString();
+  document.getElementById('cr-prev').textContent  = '$' + Math.round(prev).toLocaleString();
+  document.getElementById('cr-save').textContent  = '$' + Math.round(savings).toLocaleString();
+}
+calcCost();
+
+// ─── Start ────────────────────────────────────────────────────────
+requestAnimationFrame(update);
+</script>
+</body>
+</html>
